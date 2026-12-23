@@ -5,27 +5,21 @@ function modal(title,html){d.innerHTML=`<div class=row><h3>${title}</h3>${btn('c
 async function load(view='home'){
 ;({site,user,leads,offers,staff}=await api('state'))
 if(!user&&(await sb.auth.getSession()).data.session){await api('logout');notify('You are signed out. This account may be switched off.')}
-$('nav').innerHTML=btn('home','Home')+btn('browse','Services')+btn('about','About us')+(user?btn('desk',user.admin||user.role?'Workspace':'My enquiries','primary')+btn('profile','Profile')+btn('logout','Sign out'):btn('login','Sign in','primary'))
-$('footer').innerHTML=`Expert Digital Financial Services · ${esc(site.contact)}<p>This site collects enquiries. Lenders and insurers decide eligibility, pricing and approval. Never share passwords, OTPs or bank credentials.</p>`
+$('nav').innerHTML=btn('home','Home')+btn('browse','Services')+btn('todates','Due dates')+btn('about','About us')+(user?btn('desk',user.admin||user.role?'Workspace':'My enquiries','primary')+btn('profile','Profile')+btn('logout','Sign out'):btn('login','Sign in','primary'))
+$('footer').innerHTML=`Expert Digital Financial Services, ${esc(site.contact)}<p>This site collects enquiries. Lenders and insurers decide eligibility, pricing and approval. Never share passwords, OTPs or bank credentials.</p>${credits()}`
 if(view==='desk'&&user)return desk()
-main.innerHTML=`<section class="wrap hero"><div><div class=tag>EXPERT DIGITAL  /  BHUBANESWAR</div><h1>${esc(site.headline)}</h1><p>${esc(site.intro)}</p>${btn('ask','Request a callback  →','mint')}</div>
-<article><h3>Get expert guidance</h3><p>Tell us what you need and explore finance and consultancy options with our team.</p><form id=quick><label>Full name<input name=name required maxlength=80></label><label>Indian mobile number<input name=phone type=tel required pattern="[6-9][0-9]{9}" maxlength=10></label><label>City<input name=city required maxlength=80></label><label>Service<select name=product>${opts(site.products.map(p=>p[1]),'')}</select></label><input type=hidden name=message value=""><label><input type=checkbox name=consent required> I agree that Expert Digital Financial Services may store these details and contact me about this enquiry.</label><button class=primary>Request a callback</button></form><details><summary>Estimate your loan EMI</summary><h3>Loan EMI calculator</h3>${[['Loan amount',50000,10000000,50000,1000000],['Annual interest',1,30,.1,10],['Loan tenure',1,30,1,5]].map(([name,min,max,step,val])=>`<label><span class=row>${name}<output></output></span><input type=range min=${min} max=${max} step=${step} value=${val}></label>`).join('')}<div class="result row"></div><small>Illustrative estimate only. Fees excluded.</small></details></article></section>
-<section class=wrap id=products><div class=row><h2>Explore services</h2><div class=row id=tabs></div></div><div class=grid></div><div id=compare></div><article><h3>How does it work?</h3><p>Choose a service and leave your number. Our team will call to understand your needs and explain the options and documents involved.</p>${user?'':btn('register','Create an account to track enquiries')}</article></section>`
-$('.hero').oninput=emi;emi();cards(0);compare();window.scrollTo(0,0)}
+renderHome()}
 function emi(){
 let money=n=>'₹'+Math.round(n).toLocaleString('en-IN'),[p,r,y]=Array.from(document.querySelectorAll('input[type=range]'),i=>+i.value)
 document.querySelectorAll('output').forEach((o,i)=>o.textContent=[money(p),r+'%',y+' yr'][i])
 let m=r/1200,e=p*m/(1-(1+m)**(-12*y))
-$('.result').innerHTML=`<div>Monthly EMI<strong>${money(e)}</strong></div><div>Total interest<br><b>${money(e*y*12-p)}</b></div>`}
-function cards(i){
-let cats=['All',...new Set(site.products.map(p=>p[0]))]
-$('#tabs').innerHTML=cats.map((c,j)=>btn('cat'+j,c,i===j?'active':'')).join('')
-$('.grid').innerHTML=site.products.map(([c,n,t],j)=>i&&c!==cats[i]?'':`<article><b>${esc(c)}</b><h3>${esc(n)}</h3><p>${esc(t)}</p>${btn('ask'+j,'Enquire now →')}</article>`).join('')}
+let total=e*y*12
+$('.result').innerHTML=`<div>You pay every month<strong>${money(e)}</strong></div><div class=split aria-hidden=true><i style="width:${100*p/total}%"></i><i style="flex:1"></i></div><div class=row><span>Loan ${money(p)}</span><span>Interest ${money(total-p)}</span></div><small>Estimate only. Lender fees are not included.</small>`}
 const field=(label,k,v='',attr='required')=>`<label>${label}<input name="${k}" value="${esc(v)}" ${attr}></label>`,area=(label,k,v='',attr='')=>`<label>${label}<textarea name="${k}" ${attr}>${esc(v)}</textarea></label>`,submit=t=>`<button class=primary>${t}</button>`
 const me=k=>user&&!user.admin&&!user.role?user[k]:''
 function ask(i){modal('Request a callback',`<form id=enquire><label>Callback language · भाषा · ଭାଷା<select name=language id=lang><option>English</option><option value=Hindi>हिन्दी</option><option value=Odia>ଓଡ଼ିଆ</option></select></label><p id=guide></p><label>Service<select name=product>${opts(site.products.map(p=>p[1]),site.products[i]?.[1])}</select></label><div id=amount></div>${field('Full name','name',me('name'),'required maxlength=80')}${field('Indian mobile number','phone',me('phone'),'type=tel required pattern="[6-9][0-9]{9}" maxlength=10')}${field('City','city',me('city'),'required maxlength=80')}${area('What do you need? (optional)','message','','maxlength=500 placeholder="Please omit sensitive information"')}${user?'':btn('login','Sign in first to track replies')}<label><input type=checkbox name=consent required> I agree that Expert Digital Financial Services may store these details and contact me about this enquiry.</label>${submit('Send enquiry')}</form>`)}
 function desk(){if(user.admin||user.role)return workspace();
-main.innerHTML=`<section class=wrap><div class=row><h2>My enquiries (${leads.length})</h2>${btn('ask','New enquiry','primary')}</div><p>${esc(user.email)} · Times shown in IST</p><article>${leads.map(l=>`<details><summary>#${l.id} · ${esc(l.product)} · ${esc(l.status)}</summary><small>${new Date(l.created.replace(' ','T')+'Z').toLocaleString('en-IN',{timeZone:'Asia/Kolkata'})}</small><p>${esc(l.message)}</p>${btn('docs'+l.id,'Documents')}<br><b>Documents requested</b><p>${esc(l.checklist||"None yet")}</p><b>Team reply</b><p>${esc(l.reply||'Awaiting follow-up')}</p></details>`).join('')||'No enquiries yet.'}</article></section>`;window.scrollTo(0,0)}
+main.innerHTML=`<section class=wrap><div class=row><h2>My enquiries (${leads.length})</h2>${btn('ask','New enquiry','primary')}</div><p>${esc(user.email)} · Times shown in IST</p><article>${leads.map(l=>`<details><summary>#${l.id} · ${esc(l.product)} · ${esc(l.status)}</summary><small>${new Date(l.created.replace(' ','T')+'Z').toLocaleString('en-IN',{timeZone:'Asia/Kolkata'})}</small>${progress(l.status)}<p>${esc(l.message)}</p>${btn('docs'+l.id,'Documents')}<br><b>Documents requested</b><p>${esc(l.checklist||"None yet")}</p><b>Team reply</b><p>${esc(l.reply||'Awaiting follow-up')}</p></details>`).join('')||'No enquiries yet.'}</article></section>`;window.scrollTo(0,0)}
 const rupee=n=>'₹'+Number(n||0).toLocaleString('en-IN',{maximumFractionDigits:2}),today=()=>new Date(Date.now()+19800000).toISOString().slice(0,10)
 const stages=['New','Contacted','In progress','Documents pending','Under review','Submitted','Sanctioned','Disbursed','Policy issued','Completed','Closed']
 const moneyKeys={requested:'Loan requested',sanctioned:'Sanctioned',disbursed:'Disbursed',fee:'Expected fee or commission',received:'Collected',cost:'Direct cost'}
@@ -42,7 +36,7 @@ let [p,,y]=Array.from(document.querySelectorAll('input[type=range]'),e=>+e.value
 $('#results').innerHTML=table([...headings,'EMI','Screening'],offers.map(o=>{
 let r=o[2]/1200,m=r?p*r/(1-(1+r)**(-12*y)):p/(12*y)
 return [...o,rupee(m),y>+o[3]?'Term too long':income<=0||debt<0?'Enter income and EMIs':income>=+o[4]&&(debt+m)*100<=income*o[5]?'Within criteria':'Outside criteria']}))}
-$('#compare').oninput=calc;$('.hero').oninput=()=>{emi();calc()};calc()}
+$('#compare').oninput=calc;$('#emi').oninput=()=>{emi();calc()};calc()}
 function offerRow(r=[]){return `<fieldset><div class=cols>${headings.map((h,i)=>field(h,'col'+i,r[i],i>=2&&i<=5?'required type=number min=0 step=any':'required maxlength=300')).join('')}</div>${btn('remove','Remove')}</fieldset>`}
 let docItems=[]
 async function docs(id){
@@ -63,7 +57,9 @@ let labels=hi?['सेवा','पूरा नाम','मोबाइल न�
 ;['product','name','phone','city','message'].forEach((k,i)=>$('#enquire [name='+k+']').parentElement.firstChild.textContent=labels[i])
 $('#enquire .primary').textContent=labels[5]}
 
+const wireAsk=()=>{$('#enquire [name=product]').onchange=amount;$('#lang').onchange=language;language();amount()}
 function extra(a,el){
+if(homeAct(a,el))return true
 if(a.startsWith('docs')){docs(+a.slice(4)).catch(e=>notify(e.message));return true}
 if(a.startsWith('pdf')){download(a).catch(e=>notify(e.message));return true}
 if(a==='lenders')main.innerHTML=`<section class=wrap><article><h2>Loan comparison settings</h2><p>Publish only verified terms. Remove all rows to hide comparison.</p><form id=offers><div id=rows>${offers.map(offerRow).join('')}</div>${btn('addrow','Add lender')} ${submit('Publish terms')}</form></article></section>`
@@ -124,8 +120,7 @@ if(a==='home'||a==='browse'){await load();if(a==='browse')$('#products').scrollI
 if(a==='desk')await load('desk')
 if(a==='logout'){await api('logout');await load()}
 if(a==='about')modal('About us',`<p>${esc(site.about)}</p><strong>${esc(site.contact)}</strong>`)
-if(a.startsWith('cat'))cards(+a.slice(3))
-if(a.startsWith('ask')){ask(+a.slice(3));$('#enquire [name=product]').onchange=amount;$('#lang').onchange=language;language();amount()}
+if(a.startsWith('ask')){ask(+a.slice(3));wireAsk()}
 if(a==='edit')edit()
 if(a==='remove')e.target.closest('fieldset').remove()
 if(a==='add')$('#list').insertAdjacentHTML('beforeend',product())
