@@ -14,7 +14,7 @@ const portals={
  admin:['Admin','Manage team access and assignments','M12 2l8 3v6q0 7-8 11-8-4-8-11V5z M8 11l3 3 5-5','For authorised EDFS administrators only.']
 }
 let portal=''
-const mark='<div class="mark"><img src="edfs-brand.png" alt="">'+brand+'</div>'
+const mark='<a class="privacy" href="/privacy.html" target="_blank" rel="noopener">Privacy Policy</a><div class="mark"><img src="edfs-brand.png" alt="">'+brand+'</div>'
 const icon=k=>'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="'+portals[k][2]+'"/></svg>'
 const identities={google:'Google',azure:'Microsoft'}
 let enabled={},checked=false
