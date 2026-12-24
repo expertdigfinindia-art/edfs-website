@@ -7,9 +7,23 @@ const btn=(text,key,cls='')=>'<button type="button" class="'+cls+'" data-key="'+
 const field=(label,name,value='',type='text')=>'<label>'+label+'<input name="'+name+'" type="'+type+'" value="'+esc(value)+'" '+(type==='date'?'':'required')+'></label>'
 const choice=(label,name,values,v)=>'<label>'+label+'<select name="'+name+'">'+values.map(x=>'<option value="'+esc(x)+'" '+(x===v?'selected':'')+'>'+esc(x||'Unassigned')+'</option>').join('')+'</select></label>'
 let data,user,rows,page='Overview',mode='login',factor,selected,filter=-1,busy=false
+const portals={
+ client:['Client','Track applications and share documents','M4 5h6l2 3h8v12H4z M8 13h8 M8 16h5','New to EDFS? Register below and confirm your email.'],
+ employee:['Employee','Review assignments and update cases','M3 7h18v13H3z M8 7V4h8v3 M3 12h18 M10 12v2h4v-2','Use your approved work email. Contact your administrator for staff access.'],
+ partner:['Business Partner','Submit referrals and check progress','M8 14l-1 1a4 4 0 0 0 6 6l4-4a4 4 0 0 0 0-6 M16 10l1-1a4 4 0 0 0-6-6L7 7a4 4 0 0 0 0 6 M9 15l6-6','Use your registered partner email. EDFS must approve partner access.'],
+ admin:['Admin','Manage team access and assignments','M12 2l8 3v6q0 7-8 11-8-4-8-11V5z M8 11l3 3 5-5','For authorised EDFS administrators only.']
+}
+let portal=''
+const mark='<div class="mark"><img src="edfs-brand.png" alt="">'+brand+'</div>'
+const icon=k=>'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="'+portals[k][2]+'"/></svg>'
 function login(){
-const title={login:'Welcome back',register:'Create client account',forgot:'Reset password',newpass:'Choose a password',mfa:'Authenticator code'}[mode]
-main.innerHTML='<div class="login card"><img src="edfs-brand.png" alt="">'+brand+'<h1>'+title+'</h1><p>Expert Digital Financial Services · Bhubaneswar</p>'+('<form id="identity">'+(mode==='mfa'?field('Six-digit code','code'):(mode==='newpass'?'':field('Email','email','','email'))+(mode==='forgot'?'':field('Password','password','','password'))+(mode==='newpass'?field('Confirm password','again','','password'):''))+'<button class="red">'+(mode==='login'?'Sign in':'Continue')+'</button></form>'+(mode==='login'?btn('Forgot password','forgot')+btn('Register','register'):btn('Cancel','exit')))+'</div>'
+if(mode==='login'&&!portal){
+main.innerHTML='<div class="login card gateway">'+mark+'<h1>Choose your portal</h1><p>Sign in with your EDFS One account. Your assigned role determines what you can access.</p><div class="doors">'+Object.entries(portals).map(([k,[name,desc]])=>'<button class="door '+k+'" data-key="portal-'+k+'">'+icon(k)+'<b>'+name+'</b><small>'+desc+'</small><span>Sign in →</span></button>').join('')+'</div><div class="line"><a href="/">← EDFS.in</a>'+btn('Register as a client','join')+'</div></div>'
+return
+}
+const title={login:portals[portal]?.[0]+' sign in',register:'Create client account',forgot:'Reset password',newpass:'Choose a password',mfa:'Authenticator code'}[mode]
+const hint=mode==='login'?portals[portal][3]:({register:'Register with your email to request services.',forgot:'Enter your email for a password reset link.',newpass:'Enter your new password twice.',mfa:'Enter the six-digit code from your authenticator app.'})[mode]
+main.innerHTML='<div class="login card entry '+portal+'">'+mark+'<h1>'+title+'</h1><p>'+hint+'</p><form id="identity">'+(mode==='mfa'?field('Six-digit code','code'):(mode==='newpass'?'':field('Email','email','','email'))+(mode==='forgot'?'':field('Password','password','','password'))+(mode==='newpass'?field('Confirm password','again','','password'):''))+'<button class="red">'+(mode==='login'?'Sign in':'Continue')+'</button></form><div class="line">'+(mode==='login'?btn('Forgot password','forgot')+(portal==='client'?btn('Register','register'):'')+btn('← Change portal','choose'):btn('Cancel',['forgot','register'].includes(mode)?'back':'exit'))+'</div></div>'
 }
 async function start(){
 modal.close()
@@ -29,7 +43,11 @@ mode='mfa';return login()}
 if(recovering){mode='newpass';return login()}
 data=await api('state');user=data.user;if(user&&!user.admin&&!user.role)user.role='customer'
 if(!user)throw Error('Workspace access unavailable')
+const assigned=user.admin?'admin':user.role==='Partner'?'partner':user.role==='customer'?'client':'employee'
+const mismatch=portal&&portal!==assigned
+portal=''
 rows=data.leads||[];render()
+if(mismatch)document.querySelector('#area').insertAdjacentHTML('afterbegin','<p class="notice" role="status">Your account has '+portals[assigned][0]+' access. We opened your assigned workspace.</p>')
 }catch(e){main.innerHTML='<div class="login card"><img src="edfs-brand.png" alt="">'+brand+'<p>'+esc(e.message)+'</p>'+btn('Retry','refresh')+btn('Sign out','exit')+'</div>'}
 }
 function render(){
@@ -59,6 +77,11 @@ show(c.product,'<small>'+esc(c.name||'Request #'+c.id)+' · '+esc(c.id)+'</small
 document.addEventListener('click',async e=>{
 const k=e.target.closest('button')?.dataset.key
 if(!k||busy)return
+if(!user){
+if(k.startsWith('portal-')&&Object.hasOwn(portals,k.slice(7))){portal=k.slice(7);mode='login';return login()}
+if(k==='join'){portal='client';mode='register';return login()}
+if(k==='choose'||k==='back'){if(k==='choose')portal='';mode='login';return login()}
+}
 if(k==='users'&&user.admin){
 show('Account access','<p>Employees must register and confirm their email first.</p><input aria-label="Find account" maxlength="200" placeholder="Name, phone or email" id="find">'+btn('Search accounts','lookup')+'<div id="people"></div>')
 modal.querySelector('form').id='directory'
