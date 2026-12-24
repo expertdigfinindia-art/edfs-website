@@ -16,6 +16,47 @@ const portals={
 let portal=''
 const mark='<div class="mark"><img src="edfs-brand.png" alt="">'+brand+'</div>'
 const icon=k=>'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="'+portals[k][2]+'"/></svg>'
+const identities={google:'Google',azure:'Microsoft'}
+let enabled={},checked=false
+async function providers(){
+const slot=document.querySelector('#social')
+if(!slot||typeof fetch!=='function')return
+try{
+if(!checked){
+const response=await fetch(new URL('/auth/v1/settings',cfg.url),{headers:{apikey:cfg.key},cache:'no-store',credentials:'omit',redirect:'error'})
+if(!response.ok)return
+enabled=(await response.json()).external||{}
+checked=true
+}
+const names=Object.keys(identities).filter(k=>enabled[k]===true)
+if(names.length&&slot.isConnected)slot.innerHTML=names.map(k=>btn('Continue with '+identities[k],'oauth-'+k,'social '+k)).join('')+'<small>or use email</small>'
+}catch{ /* Email sign-in remains available offline. */ }
+}
+async function socialLogin(provider){
+if(user||mode!=='login'||!portal||!Object.hasOwn(identities,provider)||enabled[provider]!==true)return
+busy=true
+const options={redirectTo:'https://edfs.in/account.html',queryParams:{prompt:'select_account'}}
+if(provider==='azure')options.scopes='email'
+try{
+sessionStorage.setItem('edfs-entry',JSON.stringify({portal,time:Date.now()}))
+const result=await sb.auth.signInWithOAuth({provider,options})
+if(result.error||!result.data?.url)throw Error()
+}catch{
+busy=false
+alert('Could not start sign-in. Please retry or use email.')
+}
+}
+function restoreEntry(){
+try{
+const entry=JSON.parse(sessionStorage.getItem('edfs-entry'))
+sessionStorage.removeItem('edfs-entry')
+if(!entry||Date.now()-entry.time>600000||!Object.hasOwn(portals,entry.portal))return
+const params=new URLSearchParams(location.search)
+if(params.has('code')||params.has('error')||linkError)portal=entry.portal
+if(params.has('error')||linkError){history.replaceState(null,'',location.pathname);alert('Sign-in was cancelled or unsuccessful. You can try again or use email.')}
+}catch{}
+}
+
 function login(){
 if(mode==='login'&&!portal){
 main.innerHTML='<div class="login card gateway">'+mark+'<h1>Choose your portal</h1><p>Sign in with your EDFS One account. Your assigned role determines what you can access.</p><div class="doors">'+Object.entries(portals).map(([k,[name,desc]])=>'<button class="door '+k+'" data-key="portal-'+k+'">'+icon(k)+'<b>'+name+'</b><small>'+desc+'</small><span>Sign in →</span></button>').join('')+'</div><div class="line"><a href="/">← EDFS.in</a>'+btn('Register as a client','join')+'</div></div>'
@@ -23,7 +64,8 @@ return
 }
 const title={login:portals[portal]?.[0]+' sign in',register:'Create client account',forgot:'Reset password',newpass:'Choose a password',mfa:'Authenticator code'}[mode]
 const hint=mode==='login'?portals[portal][3]:({register:'Register with your email to request services.',forgot:'Enter your email for a password reset link.',newpass:'Enter your new password twice.',mfa:'Enter the six-digit code from your authenticator app.'})[mode]
-main.innerHTML='<div class="login card entry '+portal+'">'+mark+'<h1>'+title+'</h1><p>'+hint+'</p><form id="identity">'+(mode==='mfa'?field('Six-digit code','code'):(mode==='newpass'?'':field('Email','email','','email'))+(mode==='forgot'?'':field('Password','password','','password'))+(mode==='newpass'?field('Confirm password','again','','password'):''))+'<button class="red">'+(mode==='login'?'Sign in':'Continue')+'</button></form><div class="line">'+(mode==='login'?btn('Forgot password','forgot')+(portal==='client'?btn('Register','register'):'')+btn('← Change portal','choose'):btn('Cancel',['forgot','register'].includes(mode)?'back':'exit'))+'</div></div>'
+main.innerHTML='<div class="login card entry '+portal+'">'+mark+'<h1>'+title+'</h1><p>'+hint+'</p>'+(mode==='login'?'<div id="social"></div>':'')+'<form id="identity">'+(mode==='mfa'?field('Six-digit code','code'):(mode==='newpass'?'':field('Email','email','','email'))+(mode==='forgot'?'':field('Password','password','','password'))+(mode==='newpass'?field('Confirm password','again','','password'):''))+'<button class="red">'+(mode==='login'?'Sign in':'Continue')+'</button></form><div class="line">'+(mode==='login'?btn('Forgot password','forgot')+(portal==='client'?btn('Register','register'):'')+btn('← Change portal','choose'):btn('Cancel',['forgot','register'].includes(mode)?'back':'exit'))+'</div></div>' 
+if(mode==='login')providers()
 }
 async function start(){
 modal.close()
@@ -77,6 +119,7 @@ show(c.product,'<small>'+esc(c.name||'Request #'+c.id)+' · '+esc(c.id)+'</small
 document.addEventListener('click',async e=>{
 const k=e.target.closest('button')?.dataset.key
 if(!k||busy)return
+if(k.startsWith('oauth-'))return socialLogin(k.slice(6))
 if(!user){
 if(k.startsWith('portal-')&&Object.hasOwn(portals,k.slice(7))){portal=k.slice(7);mode='login';return login()}
 if(k==='join'){portal='client';mode='register';return login()}
@@ -154,5 +197,6 @@ await start()
 })
 if(typeof sb!=='undefined'&&sb)sb.auth.onAuthStateChange((event,session)=>{if(event==='SIGNED_OUT'||(event==='SIGNED_IN'&&user&&session?.user.email!==user.email)) {modal.close();main.textContent='Session changed';location.replace(location.pathname)}})
 window.addEventListener('edfs-recovery',start)
+restoreEntry()
 start()
 })()
