@@ -37,7 +37,7 @@ const nav=['Overview','Task board','Reports']
 if(user.admin)nav.push('Team')
 main.innerHTML='<aside>'+brand+nav.map(x=>btn(x,x,x===page?'on':'')).join('')+'<footer><a href="https://edfs.in/">EDFS.in ↗</a>'+btn('Sign out','exit')+'</footer></aside><section><header><div><small>'+esc(user.admin?'ADMINISTRATION':user.role)+'</small><h1>'+page+'</h1></div>'+btn('↻ Refresh','refresh')+'</header><div id="area"></div></section>'
 const area=document.querySelector('#area')
-if(page==='Team'){area.innerHTML='<h2>Assignment directory</h2>'+data.staff.filter(x=>x.active).map(x=>'<p class="card">'+esc(x.email)+' · '+esc(x.role)+'<br>Open cases · '+rows.filter(c=>c.assignee===x.email&&lane(c)!==2).length+'</p>').join('');return}
+if(page==='Team'){area.innerHTML=btn('Manage access','users','red')+'<h2>Assignment directory</h2>'+data.staff.filter(x=>x.active).map(x=>'<p class="card">'+esc(x.email)+' · '+esc(x.role)+'<br>Open cases · '+rows.filter(c=>c.assignee===x.email&&lane(c)!==2).length+'</p>').join('');return}
 if(page==='Reports'){area.innerHTML='<div class="card"><h2>Cases by stage · '+rows.length+'</h2>'+stages.map(x=>{let n=rows.filter(c=>c.status===x).length;return '<div class="line">'+x+'<b>'+n+'</b></div><progress value="'+n+'" max="'+(rows.length||1)+'"></progress>'}).join('')+'</div>';return}
 const open=rows.filter(c=>lane(c)!==2)
 area.innerHTML=(page==='Overview'?'<div class="hero"><h2>'+open.length+' open requests</h2><div class="line">'+(user.admin?open.filter(c=>!c.assignee).length+' awaiting assignment':user.role==='customer'?'Follow your requests and replies':'Review your assigned cases')+(['customer','Partner'].includes(user.role)?btn('+ New request','new','gold'):btn('Open task board →','Task board','gold'))+'</div></div>':'')+'<div class="grid stats">'+groups.map((x,i)=>'<button class="card" data-key="group'+i+'">'+x+'<b>'+rows.filter(c=>lane(c)===i).length+'</b></button>').join('')+'</div><div class="line"><h2>Case queue</h2>'+btn('All stages','all')+'</div><input aria-label="Search cases" placeholder="Search by client, service or reference" id="search"><div class="grid" id="board"></div>'
@@ -52,12 +52,32 @@ modal.innerHTML='<header><h2>'+esc(title)+'</h2>'+btn('Close','close')+'</header
 }
 function detail(c){
 selected=c
+const finance=user.role==='Accounts'
 const edit=user.admin||['Relationship','Credit'].includes(user.role)
-show(c.product,'<small>'+esc(c.name||'Request #'+c.id)+' · '+esc(c.id)+'</small><em>'+esc(c.status)+'</em><p>'+esc([c.phone,c.city,c.message,c.checklist].filter(Boolean).join(' · '))+'</p>'+(!['Accounts','Partner'].includes(user.role)?btn('Documents','files')+'<div id="files"></div>':'')+(user.admin?choice('Assign employee','assignee',[...new Set(['',c.assignee||'',...data.staff.filter(x=>x.active&&['Credit','Relationship'].includes(x.role)).map(x=>x.email)])],c.assignee):'')+(edit?choice('Stage','status',stages,c.status)+field('Due date','due',c.due,'date')+'<label>Reply visible to client<textarea name="reply">'+esc(c.reply)+'</textarea></label>':'<p>'+esc(c.reply||'No update yet')+'</p>'),edit?'Save changes':'')
+show(c.product,'<small>'+esc(c.name||'Request #'+c.id)+' · '+esc(c.id)+'</small><em>'+esc(c.status)+'</em><p>'+esc([c.phone,c.city,c.message,c.checklist].filter(Boolean).join(' · '))+'</p>'+(!['Accounts','Partner'].includes(user.role)?btn('Documents','files')+'<div id="files"></div>':'')+(user.admin?choice('Assign employee','assignee',[...new Set(['',c.assignee||'',...data.staff.filter(x=>x.active&&['Credit','Relationship'].includes(x.role)).map(x=>x.email)])],c.assignee):'')+(edit?choice('Stage','status',stages,c.status)+field('Due date','due',c.due,'date')+'<label>Reply visible to client<textarea name="reply">'+esc(c.reply)+'</textarea></label>':'<p>'+esc(c.reply||'No update yet')+'</p>')+(edit?'<label>Internal notes<textarea name="notes" maxlength="2000">'+esc(c.notes)+'</textarea></label><label>Document checklist<textarea name="checklist" maxlength="1000">'+esc(c.checklist)+'</textarea></label>':'')+Object.entries({requested:'Requested',sanctioned:'Sanctioned',disbursed:'Disbursed',fee:'Expected fee',received:'Collected',cost:'Direct cost'}).map(([key,title],i)=>user.admin||(i<3?edit:finance)?'<label>'+title+' (₹)<input type="number" min="0" step="0.01" name="'+key+'" value="'+esc(c[key])+'"></label>':'').join(''),edit||finance?'Save changes':'')
 }
 document.addEventListener('click',async e=>{
 const k=e.target.closest('button')?.dataset.key
 if(!k||busy)return
+if(k==='users'&&user.admin){
+show('Account access','<p>Employees must register and confirm their email first.</p><input aria-label="Find account" maxlength="200" placeholder="Name, phone or email" id="find">'+btn('Search accounts','lookup')+'<div id="people"></div>')
+modal.querySelector('form').id='directory'
+return}
+if(k==='lookup'&&user.admin){
+const box=document.querySelector('#people')
+try{
+const list=await api('users',{q:document.querySelector('#find').value})
+box.innerHTML=list.map((u,i)=>'<article><b>'+esc(u.name||u.email)+'</b><small>'+esc(u.email)+' · '+esc(u.cases)+' cases</small>'+(u.email===user.email?'Your account':choice('Access','access',['customer','Relationship','Credit','Accounts','Partner','admin'],u.department||u.role)+choice('Account','enabled',['Active','Disabled'],u.active?'Active':'Disabled')+btn('Apply changes','apply'+i))+'</article>').join('')||'No matching accounts'
+box.onclick=async ev=>{
+const key=ev.target.dataset.key
+if(!key?.startsWith('apply')||busy)return
+const u=list[Number(key.slice(5))],row=ev.target.closest('article'),access=row.querySelector('[name=access]').value,active=row.querySelector('[name=enabled]').value==='Active'
+if(!confirm('Set '+u.email+' to '+access+' ('+(active?'active':'disabled')+')?'))return
+busy=true
+try{await api('access',{id:u.id,access,active});await start()}catch(err){alert(err.message)}finally{busy=false}
+}
+}catch(err){alert(err.message)}
+return}
 if(k==='files'){
 const id=selected.id
 try{
@@ -95,11 +115,13 @@ e.preventDefault();if(busy)return
 busy=true
 const b=Object.fromEntries(new FormData(e.target))
 try{
+if(e.target.id==='directory')return
 if(e.target.id==='identity'){
 if(mode==='mfa'){const r=await sb.auth.mfa.challengeAndVerify({factorId:factor,code:b.code});if(r.error)throw r.error}
 else{const r=await api(mode,b);if(mode==='forgot'||r?.confirm)alert('Check your email for the next step.');if(mode==='newpass')return location.replace(location.pathname)}
 }else if(selected){
 {const payload={id:selected.id,version:selected.version,notes:selected.notes};if(!selected.version&&selected.version!==0)throw Error('Refresh before saving')
+for(const key of ['requested','sanctioned','disbursed','fee','received','cost'])if(String(selected[key]??'')===b[key])delete b[key]
 await api('update',{...payload,...b})}
 }
 else await api('enquire',{...b,language:'English',requested:''})
