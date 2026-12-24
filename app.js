@@ -5,7 +5,7 @@ function modal(title,html){d.innerHTML=`<div class=row><h3>${title}</h3>${btn('c
 async function load(view='home'){
 ;({site,user,leads,offers,staff}=await api('state'))
 if(!user&&(await sb.auth.getSession()).data.session){await api('logout');notify('You are signed out. This account may be switched off.')}
-$('nav').innerHTML=btn('home','Home')+btn('browse','Services')+btn('todates','Due dates')+btn('about','About us')+(user?btn('desk',user.admin||user.role?'Workspace':'My enquiries','primary')+btn('profile','Profile')+btn('logout','Sign out'):btn('login','Sign in','primary'))
+$('nav').innerHTML=btn('home','Home')+btn('browse','Services')+'<a class=navlink href="./edfs-services.html" style="font-weight:600;text-decoration:none;padding:10px 12px">Funding &amp; Consultancy</a>'+btn('todates','Due dates')+btn('about','About us')+(user?btn('desk',user.admin||user.role?'Workspace':'My enquiries','primary')+btn('profile','Profile')+btn('logout','Sign out'):btn('login','Sign in','primary'))
 $('footer').innerHTML=`Expert Digital Financial Services, ${esc(site.contact)}<p>This site collects enquiries. Lenders and insurers decide eligibility, pricing and approval. Never share passwords, OTPs or bank credentials.</p>${credits()}`
 if(view==='desk'&&user)return desk()
 renderHome()}
